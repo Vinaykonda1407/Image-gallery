@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PRISM — Image Gallery</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111;
+    --border: #222;
+    --accent: #e8c97e;
+    --accent2: #c47f6a;
+    --text: #f0ede6;
+    --muted: #555;
+    --overlay: rgba(10,10,10,0.95);
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    cursor: none;
+  }
+
+  /* Custom cursor */
+  .cursor {
+    position: fixed;
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9999;
+    transform: translate(-50%, -50%);
+    transition: transform 0.1s, width 0.2s, height 0.2s, background 0.2s;
+    mix-blend-mode: difference;
+  }
+  .cursor.hovering {
+    width: 40px; height: 40px;
+    background: var(--accent);
+  }
+
+  /* Header */
+  header {
+    position: sticky; top: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.2rem 3rem;
+    background: rgba(10,10,10,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+  }
+  .logo span { font-style: italic; color: var(--accent2); }
+
+  .header-meta {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  /* Hero */
+  .hero {
+    padding: 5rem 3rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  .hero-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(3rem, 7vw, 6rem);
+    line-height: 1;
+    font-weight: 700;
+  }
+
+  .hero-title em {
+    display: block;
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  .hero-count {
+    font-size: 0.7rem;
+    letter-spacing: 0.25em;
+    color: var(--muted);
+    text-transform: uppercase;
+    text-align: right;
+  }
+
+  /* Filters */
+  .filters {
+    display: flex;
+    gap: 0;
+    padding: 2rem 3rem;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filters::-webkit-scrollbar { display: none; }
+
+  .filter-btn {
+    background: none;
+    border: 1px solid var(--border);
+    border-right: none;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 0.7rem 1.4rem;
+    cursor: none;
+    transition: all 0.25s;
+    white-space: nowrap;
+  }
+  .filter-btn:last-child { border-right: 1px solid var(--border); }
+  .filter-btn:hover, .filter-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+  }
+
+  /* Gallery Grid */
+  .gallery-container {
+    padding: 3rem;
+  }
+
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 2px;
+  }
+
+  /* Bento-style varying sizes */
+  .gallery-item {
+    position: relative;
+    overflow: hidden;
+    background: var(--surface);
+    aspect-ratio: 4/3;
+    cursor: none;
+  }
+
+  .gallery-item:nth-child(5n+1) { aspect-ratio: 1/1; }
+  .gallery-item:nth-child(7n+2) { aspect-ratio: 16/9; }
+  .gallery-item:nth-child(4n+3) { aspect-ratio: 3/4; }
+
+  @media (min-width: 900px) {
+    .gallery {
+      grid-template-columns: repeat(4, 1fr);
+    }
+    .gallery-item:nth-child(6n+1) { grid-column: span 2; grid-row: span 2; }
+    .gallery-item:nth-child(6n+1) { aspect-ratio: unset; }
+  }
+
+  .gallery-item img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94), filter 0.4s;
+    filter: saturate(0.8) brightness(0.9);
+  }
+
+  .gallery-item:hover img {
+    transform: scale(1.08);
+    filter: saturate(1.1) brightness(1);
+  }
+
+  .item-overlay {
+    position: absolute; inset: 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 50%);
+    opacity: 0;
+    transition: opacity 0.35s;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 1.2rem;
+  }
+
+  .gallery-item:hover .item-overlay { opacity: 1; }
+
+  .item-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    color: #fff;
+    margin-bottom: 0.3rem;
+    transform: translateY(10px);
+    transition: transform 0.35s;
+  }
+
+  .gallery-item:hover .item-title { transform: translateY(0); }
+
+  .item-meta {
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+    text-transform: uppercase;
+    transform: translateY(10px);
+    transition: transform 0.4s 0.05s;
+  }
+
+  .gallery-item:hover .item-meta { transform: translateY(0); }
+
+  .expand-btn {
+    position: absolute; top: 1rem; right: 1rem;
+    width: 36px; height: 36px;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: #fff;
+    font-size: 0.9rem;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0;
+    transition: opacity 0.3s;
+    cursor: none;
+  }
+
+  .gallery-item:hover .expand-btn { opacity: 1; }
+
+  /* Filter CSS effects */
+  .filter-grayscale img { filter: grayscale(1) brightness(0.9) !important; }
+  .filter-warm img { filter: sepia(0.5) saturate(1.2) brightness(0.95) !important; }
+  .filter-cool img { filter: saturate(0.6) hue-rotate(20deg) brightness(0.9) !important; }
+  .filter-contrast img { filter: contrast(1.3) saturate(0.8) brightness(0.85) !important; }
+
+  /* Hidden items */
+  .gallery-item.hidden {
+    display: none;
+  }
+
+  /* Lightbox */
+  .lightbox {
+    position: fixed; inset: 0;
+    background: var(--overlay);
+    z-index: 1000;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .lightbox.open {
+    display: flex;
+    opacity: 1;
+  }
+
+  .lb-image-wrap {
+    position: relative;
+    max-width: 85vw;
+    max-height: 75vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .lb-image-wrap img {
+    max-width: 100%;
+    max-height: 75vh;
+    object-fit: contain;
+    display: block;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  .lb-image-wrap img.transitioning {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  .lb-controls {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    margin-top: 2rem;
+  }
+
+  .lb-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    padding: 0.8rem 1.6rem;
+    cursor: none;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .lb-btn:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+  }
+
+  .lb-counter {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    min-width: 80px;
+    text-align: center;
+  }
+
+  .lb-info {
+    margin-top: 1.2rem;
+    text-align: center;
+  }
+
+  .lb-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.2rem;
+    color: var(--text);
+  }
+
+  .lb-category {
+    font-size: 0.6rem;
+    letter-spacing: 0.25em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-top: 0.3rem;
+  }
+
+  .lb-close {
+    position: absolute; top: 1.5rem; right: 2rem;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    padding: 0.5rem 1rem;
+    cursor: none;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .lb-close:hover {
+    color: var(--text);
+    border-color: var(--text);
+  }
+
+  /* Filter bar for effects */
+  .effect-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1rem 3rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .effect-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-right: 0.5rem;
+  }
+
+  .effect-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    padding: 0.4rem 0.9rem;
+    cursor: none;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .effect-btn:hover, .effect-btn.active {
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+
+  /* Noise overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9998;
+    opacity: 0.4;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    header { padding: 1rem 1.5rem; }
+    .hero { padding: 3rem 1.5rem 1.5rem; flex-direction: column; gap: 1rem; }
+    .filters { padding: 1.5rem; }
+    .effect-bar { padding: 1rem 1.5rem; }
+    .gallery-container { padding: 1.5rem; }
+    .gallery { grid-template-columns: repeat(2, 1fr); }
+    .gallery-item:nth-child(6n+1) { grid-column: span 1; grid-row: span 1; }
+    body { cursor: auto; }
+    .cursor { display: none; }
+  }
+
+  @media (max-width: 480px) {
+    .gallery { grid-template-columns: 1fr; }
+  }
+
+  /* Stagger animation on load */
+  .gallery-item {
+    animation: fadeIn 0.5s ease both;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .gallery-item:nth-child(1) { animation-delay: 0.05s; }
+  .gallery-item:nth-child(2) { animation-delay: 0.1s; }
+  .gallery-item:nth-child(3) { animation-delay: 0.15s; }
+  .gallery-item:nth-child(4) { animation-delay: 0.2s; }
+  .gallery-item:nth-child(5) { animation-delay: 0.25s; }
+  .gallery-item:nth-child(6) { animation-delay: 0.3s; }
+  .gallery-item:nth-child(7) { animation-delay: 0.35s; }
+  .gallery-item:nth-child(8) { animation-delay: 0.4s; }
+  .gallery-item:nth-child(9) { animation-delay: 0.45s; }
+  .gallery-item:nth-child(10) { animation-delay: 0.5s; }
+  .gallery-item:nth-child(11) { animation-delay: 0.55s; }
+  .gallery-item:nth-child(12) { animation-delay: 0.6s; }
+</style>
+</head>
+<body>
+
+<div class="cursor" id="cursor"></div>
+
+<header>
+  <div class="logo">PRIS<span>M</span></div>
+  <div class="header-meta">Visual Archive · Est. 2024</div>
+</header>
+
+<section class="hero">
+  <h1 class="hero-title">
+    The<br>
+    <em>Collection</em>
+  </h1>
+  <div class="hero-count">
+    <div id="visible-count">12</div>
+    <div>photographs</div>
+  </div>
+</section>
+
+<!-- Category Filters -->
+<nav class="filters" id="category-filters">
+  <button class="filter-btn active" data-category="all">All</button>
+  <button class="filter-btn" data-category="nature">Nature</button>
+  <button class="filter-btn" data-category="architecture">Architecture</button>
+  <button class="filter-btn" data-category="portrait">Portrait</button>
+  <button class="filter-btn" data-category="abstract">Abstract</button>
+  <button class="filter-btn" data-category="urban">Urban</button>
+</nav>
+
+<!-- Effect Filters -->
+<div class="effect-bar">
+  <span class="effect-label">Effect:</span>
+  <button class="effect-btn active" data-effect="none">Original</button>
+  <button class="effect-btn" data-effect="grayscale">B&amp;W</button>
+  <button class="effect-btn" data-effect="warm">Warm</button>
+  <button class="effect-btn" data-effect="cool">Cool</button>
+  <button class="effect-btn" data-effect="contrast">Dramatic</button>
+</div>
+
+<!-- Gallery -->
+<main class="gallery-container">
+  <div class="gallery" id="gallery"></div>
+</main>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox">
+  <button class="lb-close" id="lb-close">✕ Close</button>
+  <div class="lb-image-wrap">
+    <img src="" alt="" id="lb-img">
+  </div>
+  <div class="lb-info">
+    <div class="lb-title" id="lb-title"></div>
+    <div class="lb-category" id="lb-category"></div>
+  </div>
+  <div class="lb-controls">
+    <button class="lb-btn" id="lb-prev">← Prev</button>
+    <div class="lb-counter" id="lb-counter">1 / 12</div>
+    <button class="lb-btn" id="lb-next">Next →</button>
+  </div>
+</div>
+
+<script>
+// Gallery data using picsum with consistent seeds
+const images = [
+  { id: 10,  title: "Forest Light",      category: "nature",       seed: 10 },
+  { id: 20,  title: "Steel & Glass",     category: "architecture", seed: 20 },
+  { id: 30,  title: "Solitude",          category: "portrait",     seed: 30 },
+  { id: 40,  title: "Ocean Fragments",   category: "abstract",     seed: 40 },
+  { id: 50,  title: "City Pulse",        category: "urban",        seed: 50 },
+  { id: 60,  title: "Dawn Mist",         category: "nature",       seed: 60 },
+  { id: 70,  title: "Brutalist Forms",   category: "architecture", seed: 70 },
+  { id: 80,  title: "Inner Light",       category: "portrait",     seed: 80 },
+  { id: 90,  title: "Color Theory",      category: "abstract",     seed: 90 },
+  { id: 100, title: "Night Market",      category: "urban",        seed: 100 },
+  { id: 110, title: "Mountain Echo",     category: "nature",       seed: 110 },
+  { id: 120, title: "Concrete Dreams",   category: "architecture", seed: 120 },
+];
+
+let currentEffect = 'none';
+let currentCategory = 'all';
+let lightboxIndex = 0;
+let filteredImages = [...images];
+
+// Build gallery
+const gallery = document.getElementById('gallery');
+
+function buildGallery() {
+  gallery.innerHTML = '';
+  filteredImages = currentCategory === 'all'
+    ? [...images]
+    : images.filter(img => img.category === currentCategory);
+
+  document.getElementById('visible-count').textContent = filteredImages.length;
+
+  filteredImages.forEach((img, i) => {
+    const item = document.createElement('div');
+    item.className = `gallery-item`;
+    if (currentEffect !== 'none') item.classList.add(`filter-${currentEffect}`);
+
+    item.innerHTML = `
+      <img src="https://picsum.photos/seed/${img.seed}/600/450" alt="${img.title}" loading="lazy">
+      <div class="item-overlay">
+        <div class="item-title">${img.title}</div>
+        <div class="item-meta">${img.category}</div>
+      </div>
+      <div class="expand-btn">⤢</div>
+    `;
+
+    item.addEventListener('click', () => openLightbox(i));
+    gallery.appendChild(item);
+  });
+}
+
+// Lightbox
+const lightbox = document.getElementById('lightbox');
+const lbImg = document.getElementById('lb-img');
+const lbTitle = document.getElementById('lb-title');
+const lbCategory = document.getElementById('lb-category');
+const lbCounter = document.getElementById('lb-counter');
+
+function openLightbox(index) {
+  lightboxIndex = index;
+  updateLightbox();
+  lightbox.style.display = 'flex';
+  requestAnimationFrame(() => lightbox.style.opacity = '1');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeLightbox() {
+  lightbox.style.opacity = '0';
+  setTimeout(() => {
+    lightbox.style.display = 'none';
+    document.body.style.overflow = '';
+  }, 300);
+}
+
+function updateLightbox(dir = 0) {
+  const img = filteredImages[lightboxIndex];
+  lbCounter.textContent = `${lightboxIndex + 1} / ${filteredImages.length}`;
+  lbTitle.textContent = img.title;
+  lbCategory.textContent = img.category;
+
+  if (dir !== 0) {
+    lbImg.classList.add('transitioning');
+    setTimeout(() => {
+      lbImg.src = `https://picsum.photos/seed/${img.seed}/1200/800`;
+      lbImg.classList.remove('transitioning');
+    }, 280);
+  } else {
+    lbImg.src = `https://picsum.photos/seed/${img.seed}/1200/800`;
+  }
+}
+
+document.getElementById('lb-prev').addEventListener('click', () => {
+  lightboxIndex = (lightboxIndex - 1 + filteredImages.length) % filteredImages.length;
+  updateLightbox(-1);
+});
+
+document.getElementById('lb-next').addEventListener('click', () => {
+  lightboxIndex = (lightboxIndex + 1) % filteredImages.length;
+  updateLightbox(1);
+});
+
+document.getElementById('lb-close').addEventListener('click', closeLightbox);
+
+lightbox.addEventListener('click', e => {
+  if (e.target === lightbox) closeLightbox();
+});
+
+document.addEventListener('keydown', e => {
+  if (lightbox.style.display === 'flex') {
+    if (e.key === 'ArrowLeft') document.getElementById('lb-prev').click();
+    if (e.key === 'ArrowRight') document.getElementById('lb-next').click();
+    if (e.key === 'Escape') closeLightbox();
+  }
+});
+
+// Category filter
+document.querySelectorAll('[data-category]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-category]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentCategory = btn.dataset.category;
+    buildGallery();
+  });
+});
+
+// Effect filter
+document.querySelectorAll('[data-effect]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-effect]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentEffect = btn.dataset.effect;
+    buildGallery();
+  });
+});
+
+// Custom cursor
+const cursor = document.getElementById('cursor');
+document.addEventListener('mousemove', e => {
+  cursor.style.left = e.clientX + 'px';
+  cursor.style.top = e.clientY + 'px';
+});
+
+document.addEventListener('mouseover', e => {
+  if (e.target.closest('button, .gallery-item')) cursor.classList.add('hovering');
+  else cursor.classList.remove('hovering');
+});
+
+// Init
+buildGallery();
+</script>
+</body>
+</html>
